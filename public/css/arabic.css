@@ -1,0 +1,5 @@
+/* Arabic-only site: ticker badge is just the pulsing dot, and the ticker scrolls left -> right (RTL). */
+.brk em{padding:0 18px}
+@keyframes tkl{from{transform:translateX(0)}to{transform:translateX(50%)}}
+[dir=rtl] .brk .t .tk{animation-name:tkl}
+@media (prefers-reduced-motion:reduce){[dir=rtl] .brk .t .tk{animation:none}}
