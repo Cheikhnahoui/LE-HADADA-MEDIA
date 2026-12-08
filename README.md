@@ -30,7 +30,7 @@
    * الاسم: `lehadada-media`.
    * نوع الوصول: **Public**، لأن صور المقالات يجب أن يراها الزوار.
    * المنطقة: **Frankfurt (fra1)** إن ظهر الخيار.
-2. اربط المخزن بالمشروع (**Connect to project**). سيضيف Vercel المتغير `BLOB_READ_WRITE_TOKEN` تلقائياً.
+2. اربط المخزن بالمشروع (**Connect to project**). سيضيف Vercel تلقائياً `BLOB_STORE_ID` (المخازن الجديدة، ويكفي على Vercel) أو `BLOB_READ_WRITE_TOKEN`، والمنصة تدعم الاثنين.
 
 على جهازك يمكن ترك `BLOB_READ_WRITE_TOKEN` فارغاً، فتُحفظ الملفات في مجلد `data/uploads`. لاستخدام نفس المخزن من جهازك، انسخ الرمز من **Storage ← lehadada-media ← .env.local**.
 
@@ -64,7 +64,7 @@ npm run dev                   # http://localhost:3000   (لوحة التحكم: 
 1. استورد المستودع في Vercel (Framework preset: *Other*، بدون أمر بناء).
 2. أضف متغيرات البيئة (**Settings ← Environment Variables ← Production**):
    * `DATABASE_URL`
-   * `BLOB_READ_WRITE_TOKEN`: يُضاف تلقائياً عند ربط مخزن Blob بالمشروع (الخطوة 2).
+   * `BLOB_STORE_ID` أو `BLOB_READ_WRITE_TOKEN`: يُضاف تلقائياً عند ربط مخزن Blob بالمشروع (الخطوة 2).
    * `APP_SECRET`: نص عشوائي من 32 حرفاً على الأقل، يُنشأ بالأمر `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
    * `SITE_URL`: عنوان موقعك بدون `/` في النهاية.
    * `CRON_SECRET`: أي نص عشوائي طويل.

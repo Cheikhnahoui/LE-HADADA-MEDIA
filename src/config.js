@@ -18,6 +18,8 @@ const config = {
   // Vercel Blob (uploaded images / videos): created in the Vercel project (Storage > Blob, public access).
   // Empty = local folder UPLOAD_DIR (development only).
   blobToken: env.BLOB_READ_WRITE_TOKEN || '',
+  // newer Vercel stores connect with BLOB_STORE_ID only (authenticated through the deployment's OIDC token)
+  blobStoreId: (env.BLOB_STORE_ID || '').trim().replace(/^store_/, ''),
   blobBaseUrl: (env.BLOB_PUBLIC_URL || '').replace(/\/+$/, ''),
   uploadDir: env.UPLOAD_DIR ? path.resolve(root, env.UPLOAD_DIR) : (env.VERCEL ? '/tmp/uploads' : path.resolve(root, './data/uploads')),
   cronSecret: env.CRON_SECRET || '',
