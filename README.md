@@ -79,7 +79,7 @@ npm run dev                   # http://localhost:3000   (لوحة التحكم: 
 ### على خادم عادي (VPS)
 ```bash
 npm ci --omit=dev
-cp .env.example .env && nano .env     # NODE_ENV=production و APP_SECRET و SITE_URL و TRUST_PROXY=1 و DATABASE_URL و R2
+cp .env.example .env && nano .env     # NODE_ENV=production و APP_SECRET و SITE_URL و TRUST_PROXY=1 و DATABASE_URL و BLOB_READ_WRITE_TOKEN
 npm run migrate && npm run seed && npm run create-admin
 npm start                              # أو: pm2 start src/server.js --name lehadada
 ```
