@@ -64,6 +64,24 @@ async function typeSection(ctx, type, title) {
 }
 
 // ---------------- ARTICLE ----------------
+// The cover is shown above the text; when the same picture is also in the text (the editor inserted it there),
+// drop that first copy so it does not appear twice.
+function withoutCover(html, a) {
+  const names = [a.img_file, a.img_medium, a.img_thumb].filter(Boolean);
+  if (!html || !names.length) return html;
+  const img = String.raw`<img[^>]*src="/uploads/(?:` + names.map((x) => x.replace(/[^\w-]/g, '\\$&')).join('|') + String.raw`)"[^>]*>`;
+  const patterns = [
+    String.raw`<figure[^>]*>\s*` + img + String.raw`[\s\S]*?</figure>(?:\s*<p><br\s*/?></p>)?`,
+    String.raw`<p>\s*` + img + String.raw`\s*</p>`,
+    img,
+  ];
+  for (const p of patterns) {
+    const re = new RegExp(p, 'i');
+    if (re.test(html)) return html.replace(re, '');
+  }
+  return html;
+}
+
 function injectInlineAd(html, adHtml) {
   if (!adHtml) return html;
   let idx = -1, n = 0;
@@ -91,7 +109,7 @@ async function article(ctx, a, { tags, related, latest, ads, commentsList, flash
 ${a.summary ? `<p class="lead">${esc(a.summary)}</p>` : ''}
 <div class="meta"><time datetime="${esc(a.published_at)}Z">${fmtDate(a.published_at, lang, true)}</time> · ${content.readingMinutes(a.content)} ${esc(t('min_read'))}</div>
 ${imageLeads ? `<figure style="margin:0">${C.pic(a, { eager: true, size: 'large', sizes: '(max-width:860px) 100vw, 820px' }).replace(/class="im( hv)?"/, 'class="im" style="aspect-ratio:16/9;border-radius:6px;margin-block:16px"')}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>` : videoHtml}
-<div class="body">${imageLeads ? videoHtml : ''}${injectInlineAd(a.content, C.adSlot(ctx, ads.inline))}</div>
+<div class="body">${imageLeads ? videoHtml : ''}${injectInlineAd(imageLeads ? withoutCover(a.content, a) : a.content, C.adSlot(ctx, ads.inline))}</div>
 ${tags.length ? `<div class="chips" aria-label="${esc(t('tags'))}">${tags.map((x) => `<a href="${tagPath(lang, x.slug)}">#${esc(x.name)}</a>`).join('')}</div>` : ''}
 <div class="sh2"><b>${esc(t('share'))}:</b>
 <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${ti}%20${u}">${esc(t('whatsapp'))}</a>
