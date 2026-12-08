@@ -1,29 +1,27 @@
 'use strict';
+const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
 const { sha256, token, safeEqual, clientIp } = require('./util');
-const supa = require('./supabase');
 
 const COOKIE = 'lh_sid';
 const MAX_FAILS = 5, LOCK_MIN = 15;
 
-// ---- passwords: stored and checked by Supabase Auth ----
-// A users row is linked to its Supabase Auth account through users.auth_user_id.
-async function verifyUserPassword(user, pw) {
-  if (!user || !user.auth_user_id || !pw) return false;
-  const authId = await supa.verifyPassword(user.email, pw);
-  return !!authId && authId === user.auth_user_id;
+// ---- passwords (scrypt, per-password salt) ----
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  const dk = crypto.scryptSync(pw, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$16384$8$1$${salt.toString('base64')}$${dk.toString('base64')}`;
 }
-// Create (or link, when the e-mail already has an Auth account) the Supabase Auth account of a staff member.
-async function createAuthAccount(email, pw) {
-  try { return await supa.createAuthUser(email, pw); } catch (e) {
-    const existing = await supa.findAuthUserByEmail(email);
-    if (!existing) throw e;
-    await supa.setPassword(existing, pw);
-    return existing;
-  }
+function verifyPassword(pw, stored) {
+  try {
+    const [alg, N, r, p, salt, hash] = String(stored).split('$');
+    if (alg !== 'scrypt') return false;
+    const dk = crypto.scryptSync(pw, Buffer.from(salt, 'base64'), 64, { N: +N, r: +r, p: +p });
+    return crypto.timingSafeEqual(dk, Buffer.from(hash, 'base64'));
+  } catch { return false; }
 }
-const setUserPassword = (user, pw) => supa.setPassword(user.auth_user_id, pw);
+const DUMMY = hashPassword('dummy-password-for-timing');
 function checkPasswordPolicy(pw) {
   if (typeof pw !== 'string' || pw.length < 10) return 'short';
   if (!/[A-Za-z\u0600-\u06FF]/.test(pw) || !/\d/.test(pw)) return 'weak';
@@ -80,9 +78,9 @@ function isLocked(user) {
 async function login(req, res, identifier, password) {
   const { id, user } = (await attemptLogin(req, identifier));
   const log = async (ok) => (await db.prepare('INSERT INTO login_attempts (identifier, ip, success) VALUES (?,?,?)').run(id, clientIp(req), ok ? 1 : 0));
-  if (!user) { await supa.verifyPassword('unknown-account@invalid.invalid', password || 'x').catch(() => null); (await log(false)); return { error: 'invalid' }; } // same timing as a real check
+  if (!user) { verifyPassword(password || '', DUMMY); (await log(false)); return { error: 'invalid' }; }
   if (isLocked(user)) { (await log(false)); return { error: 'locked' }; }
-  if (!(await verifyUserPassword(user, password || ''))) {
+  if (!verifyPassword(password || '', user.password_hash)) {
     const fails = user.failed_logins + 1;
     if (fails >= MAX_FAILS) {
       (await db.prepare(`UPDATE users SET failed_logins = 0, locked_until = datetime('now', ?) WHERE id = ?`).run(`+${LOCK_MIN} minutes`, user.id));
@@ -163,4 +161,4 @@ async function purgeExpired() {
   (await db.prepare(`DELETE FROM comment_throttle WHERE created_at < datetime('now','-1 day')`).run());
 }
 
-module.exports = { verifyUserPassword, createAuthAccount, setUserPassword, checkPasswordPolicy, permissionsFor, createSession, destroySession, parseCookies, login, loadUser, requireAuth, requirePerm, csrfProtect, purgeExpired, COOKIE };
+module.exports = { hashPassword, verifyPassword, checkPasswordPolicy, permissionsFor, createSession, destroySession, parseCookies, login, loadUser, requireAuth, requirePerm, csrfProtect, purgeExpired, COOKIE };

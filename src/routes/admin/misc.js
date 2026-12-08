@@ -100,11 +100,10 @@ router.post('/profile', (req, res) => {
 });
 router.post('/profile/password', async (req, res) => {
   const u = (await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id));
-  if (!(await auth.verifyUserPassword(u, req.body.current || ''))) return (await profile(req, res, 'wrong_password'));
+  if (!auth.verifyPassword(req.body.current || '', u.password_hash)) return (await profile(req, res, 'wrong_password'));
   const pe = auth.checkPasswordPolicy(req.body.password || '');
   if (pe) return (await profile(req, res, pe));
-  (await auth.setUserPassword(u, req.body.password));
-  (await db.prepare("UPDATE users SET must_change_password=0, updated_at=datetime('now') WHERE id=?").run(u.id));
+  (await db.prepare("UPDATE users SET password_hash=?, must_change_password=0, updated_at=datetime('now') WHERE id=?").run(auth.hashPassword(req.body.password), u.id));
   // invalidate other sessions
   const cur = require('../../lib/util').sha256(auth.parseCookies(req)[auth.COOKIE] || '');
   (await db.prepare('DELETE FROM sessions WHERE user_id = ? AND id <> ?').run(u.id, cur));

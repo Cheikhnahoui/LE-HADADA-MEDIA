@@ -6,7 +6,7 @@ const sharp = require('sharp');
 const config = require('../config');
 const db = require('./index');
 const { seed } = require('./seed');
-const { createAuthAccount } = require('../lib/auth');
+const { hashPassword } = require('../lib/auth');
 const { slugify } = require('../lib/util');
 const { storeFile } = require('../lib/media');
 const data = require('./demo-data.json');
@@ -32,7 +32,7 @@ const creds = [];
 const mkUser = async (username, role, ar, fr) => {
   const pw = crypto.randomBytes(9).toString('base64url') + '7';
   const email = `${username}@demo.invalid`;
-  const id = (await db.prepare('INSERT INTO users (auth_user_id, username, email, name_ar, name_fr) VALUES (?,?,?,?,?)').run((await createAuthAccount(email, pw)), username, email, ar, fr)).lastInsertRowid;
+  const id = (await db.prepare('INSERT INTO users (username, email, password_hash, name_ar, name_fr) VALUES (?,?,?,?,?)').run(username, email, hashPassword(pw), ar, fr)).lastInsertRowid;
   (await db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?,?)').run(id, (await roleId(role))));
   creds.push([username, role, pw]);
   return id;

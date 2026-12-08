@@ -5,22 +5,13 @@ const express = require('express');
 const sharp = require('sharp');
 const db = require('../db');
 const config = require('../config');
-const supa = require('./supabase');
+const storage = require('./storage');
 
-// ---- storage backend: Supabase Storage (public bucket, written with the service role key) ----
-const blobHost = () => supa.storageOrigin();   // origin allowed by the CSP for images / videos
-const storeFile = (name, buffer, contentType) => supa.upload(name, buffer, contentType);
-const removeFile = (name) => supa.remove(path.basename(name));
-// express handler for /uploads/*: pages keep stable /uploads/<file> links that redirect to the Storage CDN
-function serve() {
-  const r = express.Router();
-  r.get('/:file', (req, res) => {
-    const f = path.basename(req.params.file);
-    if (!/^[\w.-]+$/.test(f)) return res.status(404).end();
-    res.set('Cache-Control', 'public, max-age=31536000, immutable').redirect(302, supa.publicUrl(f));
-  });
-  return r;
-}
+// ---- storage backend: Cloudflare R2, or a local folder in development (src/lib/storage.js) ----
+const blobHost = () => storage.origin();   // origin allowed by the CSP for images / videos
+const storeFile = (name, buffer, contentType) => storage.put(name, buffer, contentType);
+const removeFile = (name) => storage.remove(name);
+const serve = () => storage.serve();
 
 // detect real type from magic bytes (never trust client mime / extension)
 function sniff(buf) {

@@ -1,5 +1,5 @@
 'use strict';
-// End-to-end tests: the whole application against a temporary PostgreSQL database and a local Supabase stand-in.
+// End-to-end tests: the whole application against a temporary PostgreSQL database and a local Cloudflare R2 stand-in.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
@@ -29,8 +29,8 @@ test('branding: LE HADADA name, logo and colours are the defaults', async () => 
   assert.equal((await client().get('/img/logo.png')).status, 200);
 });
 
-// ---------------- Supabase Auth ----------------
-test('auth: login goes through Supabase Auth; wrong passwords lock the account after 5 tries', async () => {
+// ---------------- login ----------------
+test('auth: login by username or e-mail; wrong passwords lock the account after 5 tries', async () => {
   const ok = await client().login('boss');
   assert.equal(ok.headers.get('location'), '/admin');
   const byEmail = await client().login('boss@test.local');
@@ -42,7 +42,7 @@ test('auth: login goes through Supabase Auth; wrong passwords lock the account a
   assert.equal((await client().login('writer')).headers.get('location'), '/admin');
 });
 
-test('auth: changing the password updates Supabase Auth', async () => {
+test('auth: changing the password', async () => {
   await createStaff(db, 'temp', 'journalist', PW);
   const c = await loggedIn('temp');
   const r = await c.p('/admin/profile/password', { current: PW, password: 'NewPassw0rd-22' });
@@ -186,8 +186,8 @@ test('cron endpoint needs its secret', async () => {
   assert.equal((await client().get('/api/cron')).status, 401);
 });
 
-// ---------------- Supabase Storage ----------------
-test('media: uploads are optimised and stored in Supabase Storage; /uploads redirects there; delete removes them', async () => {
+// ---------------- Cloudflare R2 ----------------
+test('media: uploads are optimised and stored in Cloudflare R2; /uploads redirects there; delete removes them', async () => {
   const boss = await loggedIn();
   const png = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#269d18' } }).png().toBuffer();
   const fd = new FormData();
@@ -198,10 +198,11 @@ test('media: uploads are optimised and stored in Supabase Storage; /uploads redi
   assert.equal(out.ok, 1, r.text_);
   const m = out.items[0];
   assert.match(m.file, /\.webp$/);
-  for (const f of [m.file, m.medium, m.thumb]) assert.ok(t.supa.objects.has(`media/uploads/${f}`), `${f} stored in the bucket`);
+  for (const f of [m.file, m.medium, m.thumb]) assert.ok(t.r2.objects.has(`lehadada/uploads/${f}`), `${f} stored in the bucket`);
+  assert.match(t.r2.objects.get(`lehadada/uploads/${m.file}`).cache, /max-age=31536000/);
   const redirect = await client().get('/uploads/' + m.file);
   assert.equal(redirect.status, 302);
-  assert.equal(redirect.headers.get('location'), `${t.supa.url}/storage/v1/object/public/media/uploads/${m.file}`);
+  assert.equal(redirect.headers.get('location'), `${t.r2.url}/public/uploads/${m.file}`);
   assert.equal((await fetch(redirect.headers.get('location'))).headers.get('content-type'), 'image/webp');
   // the uploaded image becomes the article cover automatically
   const cat = await firstCategory();
@@ -217,7 +218,7 @@ test('media: uploads are optimised and stored in Supabase Storage; /uploads redi
   const m2 = JSON.parse((await boss.req(`/admin/media/upload?json=1&_csrf=${encodeURIComponent(boss.csrf)}`, { method: 'POST', body: fd2 })).text_).items[0];
   await boss.p(`/admin/media/${m2.id}/delete`, {});
   assert.equal(await db.prepare('SELECT id FROM media WHERE id = ?').get(m2.id), undefined);
-  assert.ok(!t.supa.objects.has(`media/uploads/${m2.file}`), 'file removed from the bucket');
+  assert.ok(!t.r2.objects.has(`lehadada/uploads/${m2.file}`), 'file removed from the bucket');
 });
 
 // ---------------- comments ----------------
@@ -270,22 +271,4 @@ test('settings: name, colours and contact details are edited from the dashboard'
   const html = (await client().get('/ar')).text_;
   assert.match(html, /--red:#123456/);
   await boss.p('/admin/settings', { color_primary: '#269d18', color_primary_dark: '#1b7010' });
-});
-
-// ---------------- Row Level Security ----------------
-test('RLS: through the public API role only published content is readable, private tables return nothing', async () => {
-  await t.database.pg.exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon_test') THEN CREATE ROLE anon_test; END IF; END $$;
-    GRANT USAGE ON SCHEMA public TO anon_test; GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon_test;`);
-  const q = async (sql) => {
-    await t.database.pg.exec('SET ROLE anon_test');
-    try { return (await t.database.pg.query(sql)).rows; } finally { await t.database.pg.exec('RESET ROLE'); }
-  };
-  assert.equal((await q('SELECT * FROM users')).length, 0, 'users hidden');
-  assert.equal((await q('SELECT * FROM sessions')).length, 0, 'sessions hidden');
-  assert.equal((await q('SELECT * FROM comments')).length, 0, 'comments (e-mails, IP hashes) hidden');
-  assert.equal((await q('SELECT * FROM settings')).length, 0, 'settings hidden');
-  const cat = await firstCategory();
-  await db.prepare("INSERT INTO articles (category_id, status) VALUES (?, 'draft')").run(cat.id);
-  const visible = await q('SELECT status FROM articles');
-  assert.ok(visible.length > 0 && visible.every((r) => r.status === 'published'), 'only published articles');
 });

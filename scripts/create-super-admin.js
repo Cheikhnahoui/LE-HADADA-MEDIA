@@ -5,7 +5,7 @@
 const readline = require('readline');
 const db = require('../src/db');
 const { seed } = require('../src/db/seed');
-const { createAuthAccount, checkPasswordPolicy } = require('../src/lib/auth');
+const { hashPassword, checkPasswordPolicy } = require('../src/lib/auth');
 
 function ask(q, hidden = false) {
   return new Promise((resolve) => {
@@ -34,9 +34,7 @@ function ask(q, hidden = false) {
   if (checkPasswordPolicy(password)) { console.error('Password too weak: use at least 10 characters with letters and digits.'); await db.close(); process.exit(1); }
   if ((await db.prepare('SELECT 1 FROM users WHERE lower(username) = lower(?) OR lower(email) = lower(?)').get(username, email))) { console.error('A user with this username or email already exists.'); await db.close(); process.exit(1); }
 
-  // the password goes to Supabase Auth only; the users row keeps the profile and the link to the Auth account
-  const authId = await createAuthAccount(email, password);
-  const id = (await db.prepare('INSERT INTO users (auth_user_id, username, email, name_ar, name_fr) VALUES (?,?,?,?,?)').run(authId, username, email, name, name)).lastInsertRowid;
+  const id = (await db.prepare('INSERT INTO users (username, email, password_hash, name_ar, name_fr) VALUES (?,?,?,?,?)').run(username, email, hashPassword(password), name, name)).lastInsertRowid;
   (await db.prepare("INSERT INTO user_roles (user_id, role_id) SELECT ?, id FROM roles WHERE key = 'super_admin'").run(id));
   (await db.prepare("INSERT INTO audit_logs (user_id, action, entity, entity_id, details) VALUES (?, 'user.create_super_admin', 'user', ?, 'created via CLI')").run(id, String(id)));
   console.log(`Super Admin "${username}" created. Log in at /admin`);

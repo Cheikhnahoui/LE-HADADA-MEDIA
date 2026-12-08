@@ -1,5 +1,5 @@
 'use strict';
-// Async PostgreSQL access (Supabase). The API mirrors better-sqlite3: db.prepare(sql).get/all/run, every call returns a
+// Async PostgreSQL access (Neon, or any PostgreSQL). The API mirrors better-sqlite3: db.prepare(sql).get/all/run, every call returns a
 // promise, and db.transaction(fn) routes all statements made inside fn to one transaction (AsyncLocalStorage).
 //
 // Queries are written with `?` (positional) or `@name` / `:name` (named) placeholders; they are converted to $1, $2...
@@ -12,13 +12,16 @@ const postgres = require('postgres');
 const config = require('../config');
 
 if (!config.databaseUrl) {
-  throw new Error('DATABASE_URL is not set. Use the Postgres connection string of your Supabase project (see README).');
+  throw new Error('DATABASE_URL is not set. Use the connection string of your Neon database (see README).');
 }
 
 const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(config.databaseUrl);
-const sql = postgres(config.databaseUrl, {
+// Connection strings copied from Neon end with ?sslmode=require&channel_binding=require. The driver would send unknown
+// query parameters to the server as settings (and fail), so they are removed here; TLS is configured below.
+const dbUrl = config.databaseUrl.replace(/\?.*$/, '');
+const sql = postgres(dbUrl, {
   max: config.isVercel ? 1 : config.dbPoolMax,
-  prepare: false,                 // required by the Supabase transaction pooler (port 6543)
+  prepare: false,                 // required by connection poolers (Neon pooled connection, PgBouncer)
   idle_timeout: 20,
   connect_timeout: 15,
   ssl: local || /sslmode=disable/.test(config.databaseUrl) ? false : 'require',
