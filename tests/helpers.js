@@ -1,7 +1,7 @@
 'use strict';
 // Test harness: a throw-away in-memory PostgreSQL (PGlite, served over the Postgres wire protocol so the real
-// `postgres` driver is used) and a small local stand-in for the Cloudflare R2 (S3) API.
-// Nothing here talks to a real Neon database or Cloudflare account.
+// `postgres` driver is used) and a small local stand-in for the Vercel Blob API.
+// Nothing here talks to a real Neon database or Vercel account.
 const http = require('http');
 
 async function startDatabase({ maxConnections = 1 } = {}) {
@@ -14,44 +14,55 @@ async function startDatabase({ maxConnections = 1 } = {}) {
   return { url: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`, pg, stop: async () => { await server.stop(); await pg.close(); } };
 }
 
-// Minimal Cloudflare R2 (S3 API) stand-in: PUT / DELETE /<bucket>/<key>, and the public URL GET /public/<key>.
-// Checks that every write is signed (AWS Signature V4 header) like R2 requires.
-function startFakeR2() {
-  const objects = new Map();   // "<bucket>/<key>" -> { body, type, cache }
+// Minimal Vercel Blob API stand-in (the @vercel/blob SDK is pointed at it with VERCEL_BLOB_API_URL):
+// PUT /?pathname=...  (upload), POST /delete {urls}, and GET /public/<pathname> playing the public store URL.
+function startFakeBlob() {
+  const objects = new Map();   // pathname -> { body, type, cacheMaxAge }
+  let base = '';
   const server = http.createServer(async (req, res) => {
     const chunks = []; for await (const c of req) chunks.push(c);
-    const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (req.method === 'GET' && p.startsWith('/public/')) {
-      const o = [...objects.entries()].find(([k]) => k.endsWith('/' + p.slice(8)));
+    const url = new URL(req.url, 'http://x');
+    const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (req.method === 'GET' && url.pathname.startsWith('/public/')) {
+      const o = objects.get(decodeURIComponent(url.pathname.slice(8)));
       if (!o) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'content-type': o[1].type }); return res.end(o[1].body);
+      res.writeHead(200, { 'content-type': o.type }); return res.end(o.body);
     }
-    if (!/^AWS4-HMAC-SHA256 Credential=test-key\//.test(req.headers.authorization || '')) { res.writeHead(403); return res.end('<Error><Code>AccessDenied</Code></Error>'); }
-    const k = p.slice(1);
-    if (req.method === 'PUT') { objects.set(k, { body: Buffer.concat(chunks), type: req.headers['content-type'], cache: req.headers['cache-control'] }); res.writeHead(200); return res.end(); }
-    if (req.method === 'DELETE') { objects.delete(k); res.writeHead(204); return res.end(); }
-    res.writeHead(405); res.end();
+    if (req.headers.authorization !== 'Bearer vercel_blob_rw_teststore_secret') return json(403, { error: { code: 'forbidden', message: 'bad token' } });
+    if (req.method === 'PUT' && url.pathname === '/') {
+      const pathname = url.searchParams.get('pathname');
+      objects.set(pathname, { body: Buffer.concat(chunks), type: req.headers['x-content-type'] || req.headers['content-type'], cacheMaxAge: req.headers['x-cache-control-max-age'] });
+      const u = `${base}/public/${pathname}`;
+      return json(200, { url: u, downloadUrl: u + '?download=1', pathname, contentType: req.headers['x-content-type'], contentDisposition: 'inline' });
+    }
+    if (req.method === 'POST' && url.pathname === '/delete') {
+      const { urls = [] } = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      for (const u of urls) objects.delete(decodeURIComponent(new URL(u).pathname.replace(/^\/public\//, '')));
+      return json(200, {});
+    }
+    json(404, { error: { code: 'not_found', message: url.pathname } });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
-    url: `http://127.0.0.1:${server.address().port}`, objects, stop: () => new Promise((r) => server.close(r)),
-  })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    base = `http://127.0.0.1:${server.address().port}`;
+    resolve({ url: base, objects, stop: () => new Promise((r) => server.close(r)) });
+  }));
 }
 
 // Start both, point the application at them, then load the app.
 async function boot() {
   const database = await startDatabase();
-  const r2 = await startFakeR2();
+  const blob = await startFakeBlob();
   Object.assign(process.env, {
     DATABASE_URL: database.url + '?sslmode=require&channel_binding=require', DB_POOL_MAX: '1', SITE_URL: 'http://test.local', NODE_ENV: 'test',
-    R2_ENDPOINT: r2.url, R2_ACCESS_KEY_ID: 'test-key', R2_SECRET_ACCESS_KEY: 'test-secret', R2_BUCKET: 'lehadada', R2_PUBLIC_URL: r2.url + '/public',
+    BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_teststore_secret', VERCEL_BLOB_API_URL: blob.url, BLOB_PUBLIC_URL: blob.url + '/public',
   });
   const db = require('../src/db');
   const { createApp, ready } = require('../src/server');
   await ready();
   const server = await new Promise((r) => { const s = createApp().listen(0, '127.0.0.1', () => r(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const stop = async () => { server.close(); await db.close(); await r2.stop(); await database.stop(); };
-  return { db, base, r2, database, stop };
+  const stop = async () => { server.close(); await db.close(); await blob.stop(); await database.stop(); };
+  return { db, base, blob, database, stop };
 }
 
 // Cookie-keeping HTTP client
@@ -84,4 +95,4 @@ async function createStaff(db, username, role, password) {
   return id;
 }
 
-module.exports = { boot, Client, createStaff, startDatabase, startFakeR2 };
+module.exports = { boot, Client, createStaff, startDatabase, startFakeBlob };

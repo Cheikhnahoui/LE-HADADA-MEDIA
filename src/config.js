@@ -15,14 +15,10 @@ const config = {
   databaseUrl: env.DATABASE_URL || '',
   dbPoolMax: parseInt(env.DB_POOL_MAX || '5', 10) || 5,
   isVercel: !!env.VERCEL,
-  // Cloudflare R2 (uploaded images / videos). Empty = local folder UPLOAD_DIR (development only).
-  r2: {
-    endpoint: (env.R2_ENDPOINT || (env.R2_ACCOUNT_ID ? `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : '')).replace(/\/+$/, ''),
-    accessKeyId: env.R2_ACCESS_KEY_ID || '',
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY || '',
-    bucket: env.R2_BUCKET || '',
-    publicUrl: (env.R2_PUBLIC_URL || '').replace(/\/+$/, ''),
-  },
+  // Vercel Blob (uploaded images / videos): created in the Vercel project (Storage > Blob, public access).
+  // Empty = local folder UPLOAD_DIR (development only).
+  blobToken: env.BLOB_READ_WRITE_TOKEN || '',
+  blobBaseUrl: (env.BLOB_PUBLIC_URL || '').replace(/\/+$/, ''),
   uploadDir: env.UPLOAD_DIR ? path.resolve(root, env.UPLOAD_DIR) : (env.VERCEL ? '/tmp/uploads' : path.resolve(root, './data/uploads')),
   cronSecret: env.CRON_SECRET || '',
   appSecret: env.APP_SECRET || '',

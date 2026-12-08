@@ -7,10 +7,10 @@
 | الخدمة | الاستخدام | الخطة المجانية |
 |---|---|---|
 | **Neon** (PostgreSQL) | قاعدة البيانات: 24 جدولاً، علاقات، فهارس، وكلمات مرور فريق التحرير (مشفّرة بـ scrypt) | 1 غيغابايت لكل مشروع، دون بطاقة بنكية، وتعود للعمل تلقائياً بعد التوقف |
-| **Cloudflare R2** | الصور والفيديوهات المرفوعة | 10 غيغابايت تخزين، وتحميل الملفات من الموقع مجاني |
+| **Vercel Blob** | الصور والفيديوهات المرفوعة | خطة Hobby: 1 غيغابايت تخزين، 10 غيغابايت نقل بيانات، و2000 عملية رفع شهرياً |
 | **Vercel** | استضافة الموقع | خطة Hobby |
 
-التقنيات: Node.js 22 أو أحدث، Express 5، صفحات تُبنى على الخادم (لا إطار عمل في المتصفح، ولا خطوة بناء)، `postgres` للاتصال بقاعدة البيانات، `aws4fetch` لـ R2، و`sharp` لتحسين الصور.
+التقنيات: Node.js 22 أو أحدث، Express 5، صفحات تُبنى على الخادم (لا إطار عمل في المتصفح، ولا خطوة بناء)، `postgres` للاتصال بقاعدة البيانات، `@vercel/blob` للملفات، و`sharp` لتحسين الصور.
 
 ---
 
@@ -24,34 +24,27 @@
 
 الجداول تُنشأ تلقائياً عند أول تشغيل، أو بالأمر `npm run migrate`.
 
-## 2) الصور والفيديو: Cloudflare R2
+## 2) الصور والفيديو: Vercel Blob
 
-1. ادخل إلى [dash.cloudflare.com](https://dash.cloudflare.com) ← **R2 Object Storage** ← **Create bucket** باسم `lehadada-media`، ثم انسخ **Account ID** من نفس الصفحة.
-2. افتح الحاوية ← **Settings ← Public access**:
-   * للتجربة: فعّل **r2.dev subdomain** وانسخ العنوان `https://pub-....r2.dev`.
-   * للإطلاق الرسمي: اربط نطاقاً خاصاً (**Custom domain**) مثل `media.your-site.com`، لأن عنوان r2.dev محدود السرعة ومخصص للتجربة.
-3. ارجع إلى **R2 ← Manage API tokens ← Create API token**:
-   * الصلاحية: **Object Read & Write**.
-   * النطاق: هذه الحاوية فقط.
-   * انسخ **Access Key ID** و**Secret Access Key**. يظهر المفتاح السري مرة واحدة فقط.
+1. في مشروعك على Vercel: **Storage ← Create Database ← Blob**.
+   * الاسم: `lehadada-media`.
+   * نوع الوصول: **Public**، لأن صور المقالات يجب أن يراها الزوار.
+   * المنطقة: **Frankfurt (fra1)** إن ظهر الخيار.
+2. اربط المخزن بالمشروع (**Connect to project**). سيضيف Vercel المتغير `BLOB_READ_WRITE_TOKEN` تلقائياً.
 
-| المتغير | القيمة |
-|---|---|
-| `R2_ACCOUNT_ID` | Account ID |
-| `R2_ACCESS_KEY_ID` | Access Key ID |
-| `R2_SECRET_ACCESS_KEY` | Secret Access Key |
-| `R2_BUCKET` | `lehadada-media` |
-| `R2_PUBLIC_URL` | العنوان العام للحاوية (بدون `/` في النهاية) |
+على جهازك يمكن ترك `BLOB_READ_WRITE_TOKEN` فارغاً، فتُحفظ الملفات في مجلد `data/uploads`. لاستخدام نفس المخزن من جهازك، انسخ الرمز من **Storage ← lehadada-media ← .env.local**.
 
-> ⚠️ المفاتيح السرية توضع في ملف `.env` أو في متغيرات Vercel فقط، ولا توضع أبداً في المستودع.
-
-على جهازك يمكن ترك متغيرات R2 فارغة، فتُحفظ الملفات في مجلد `data/uploads`. على Vercel يجب ملؤها.
+> ⚠️ **حدود خطة Hobby:**
+> * كل صورة تُرفع تُحفظ بثلاثة أحجام، أي 3 عمليات رفع، فالحد الشهري يكفي لحوالي 660 صورة.
+> * إذا تجاوزت أي حد، **يتوقف Blob لمدة 30 يوماً** بدل أن يُخصم مال.
+> * يُفضّل وضع الفيديوهات على YouTube وتضمينها في المقالات.
+> * خطة Hobby في Vercel مخصّصة للاستخدام الشخصي غير التجاري. عند إطلاق المنصة رسمياً بإعلانات، يلزم الانتقال إلى خطة Pro.
 
 ## 3) التشغيل على جهازك
 
 ```bash
 npm install
-cp .env.example .env          # ثم ضع DATABASE_URL (وقيم R2 إن أردت)
+cp .env.example .env          # ثم ضع DATABASE_URL
 npm run migrate               # إنشاء الجداول
 npm run seed                  # الأدوار، الصلاحيات، الأقسام، الإعدادات الافتراضية
 npm run create-admin          # إنشاء أول مدير عام
@@ -71,7 +64,7 @@ npm run dev                   # http://localhost:3000   (لوحة التحكم: 
 1. استورد المستودع في Vercel (Framework preset: *Other*، بدون أمر بناء).
 2. أضف متغيرات البيئة (**Settings ← Environment Variables ← Production**):
    * `DATABASE_URL`
-   * `R2_ACCOUNT_ID`، `R2_ACCESS_KEY_ID`، `R2_SECRET_ACCESS_KEY`، `R2_BUCKET`، `R2_PUBLIC_URL`
+   * `BLOB_READ_WRITE_TOKEN`: يُضاف تلقائياً عند ربط مخزن Blob بالمشروع (الخطوة 2).
    * `APP_SECRET`: نص عشوائي من 32 حرفاً على الأقل، يُنشأ بالأمر `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
    * `SITE_URL`: عنوان موقعك بدون `/` في النهاية.
    * `CRON_SECRET`: أي نص عشوائي طويل.
@@ -104,13 +97,13 @@ src/server.js          التطبيق، رؤوس الأمان (CSP)، التهي
 api/index.js           نقطة الدخول على Vercel
 src/db/index.js        طبقة PostgreSQL: prepare/get/all/run، المعاملات، migrations
 src/db/migrations/     مخطط قاعدة البيانات (SQL)
-src/lib/storage.js     تخزين الملفات: Cloudflare R2، أو مجلد محلي أثناء التطوير
+src/lib/storage.js     تخزين الملفات: Vercel Blob، أو مجلد محلي أثناء التطوير
 src/lib/               الصلاحيات، الدخول، المقالات (سير العمل والمراجعات)، المحتوى، الوسائط، الإعلانات، التعليقات، الإعدادات، الإشعارات، السجل
 src/routes/public.js   الموقع /ar، sitemap.xml، robots.txt، RSS، شريط الأخبار JSON، تحويل نقرات الإعلانات
 src/routes/admin/      لوحة التحكم /admin
 src/views/             قوالب الصفحات
 public/                CSS، جافاسكربت المتصفح، الشعار، الغلاف الافتراضي
-tests/                 اختبارات شاملة (قاعدة Postgres مؤقتة في الذاكرة + محاكٍ محلي لـ R2)
+tests/                 اختبارات شاملة (قاعدة Postgres مؤقتة في الذاكرة + محاكٍ محلي لـ Vercel Blob)
 ```
 
 ### الأدوار وسير العمل
@@ -131,10 +124,10 @@ tests/                 اختبارات شاملة (قاعدة Postgres مؤقت
 npm test
 ```
 
-16 اختباراً شاملاً على قاعدة PostgreSQL مؤقتة في الذاكرة (PGlite) ومحاكٍ محلي لـ R2، دون الاتصال بأي حساب حقيقي. تغطي:
+16 اختباراً شاملاً على قاعدة PostgreSQL مؤقتة في الذاكرة (PGlite) ومحاكٍ محلي لـ Vercel Blob، دون الاتصال بأي حساب حقيقي. تغطي:
 * الهوية البصرية.
 * الدخول وقفل الحساب وتغيير كلمة المرور وCSRF.
 * النشر والأقسام والبحث والوسوم وRSS وsitemap.
 * سير العمل والجدولة.
-* رفع الصور إلى R2 وحذفها.
+* رفع الصور إلى Vercel Blob وحذفها.
 * التعليقات والإعلانات والإعدادات.

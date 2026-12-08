@@ -1,5 +1,5 @@
 'use strict';
-// End-to-end tests: the whole application against a temporary PostgreSQL database and a local Cloudflare R2 stand-in.
+// End-to-end tests: the whole application against a temporary PostgreSQL database and a local Vercel Blob stand-in.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
@@ -186,8 +186,8 @@ test('cron endpoint needs its secret', async () => {
   assert.equal((await client().get('/api/cron')).status, 401);
 });
 
-// ---------------- Cloudflare R2 ----------------
-test('media: uploads are optimised and stored in Cloudflare R2; /uploads redirects there; delete removes them', async () => {
+// ---------------- Vercel Blob ----------------
+test('media: uploads are optimised and stored in Vercel Blob; /uploads redirects there; delete removes them', async () => {
   const boss = await loggedIn();
   const png = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#269d18' } }).png().toBuffer();
   const fd = new FormData();
@@ -198,11 +198,11 @@ test('media: uploads are optimised and stored in Cloudflare R2; /uploads redirec
   assert.equal(out.ok, 1, r.text_);
   const m = out.items[0];
   assert.match(m.file, /\.webp$/);
-  for (const f of [m.file, m.medium, m.thumb]) assert.ok(t.r2.objects.has(`lehadada/uploads/${f}`), `${f} stored in the bucket`);
-  assert.match(t.r2.objects.get(`lehadada/uploads/${m.file}`).cache, /max-age=31536000/);
+  for (const f of [m.file, m.medium, m.thumb]) assert.ok(t.blob.objects.has(`uploads/${f}`), `${f} stored in the Blob store`);
+  assert.equal(t.blob.objects.get(`uploads/${m.file}`).cacheMaxAge, '31536000');
   const redirect = await client().get('/uploads/' + m.file);
   assert.equal(redirect.status, 302);
-  assert.equal(redirect.headers.get('location'), `${t.r2.url}/public/uploads/${m.file}`);
+  assert.equal(redirect.headers.get('location'), `${t.blob.url}/public/uploads/${m.file}`);
   assert.equal((await fetch(redirect.headers.get('location'))).headers.get('content-type'), 'image/webp');
   // the uploaded image becomes the article cover automatically
   const cat = await firstCategory();
@@ -218,7 +218,7 @@ test('media: uploads are optimised and stored in Cloudflare R2; /uploads redirec
   const m2 = JSON.parse((await boss.req(`/admin/media/upload?json=1&_csrf=${encodeURIComponent(boss.csrf)}`, { method: 'POST', body: fd2 })).text_).items[0];
   await boss.p(`/admin/media/${m2.id}/delete`, {});
   assert.equal(await db.prepare('SELECT id FROM media WHERE id = ?').get(m2.id), undefined);
-  assert.ok(!t.r2.objects.has(`lehadada/uploads/${m2.file}`), 'file removed from the bucket');
+  assert.ok(!t.blob.objects.has(`uploads/${m2.file}`), 'file removed from the Blob store');
 });
 
 // ---------------- comments ----------------

@@ -71,7 +71,7 @@ function createApp() {
   });
 
   app.get('/healthz', async (req, res) => { await db.prepare('SELECT 1 AS ok').get(); res.json({ ok: true }); });
-  // uploaded media: local folder, or a redirect to the Cloudflare R2 bucket
+  // uploaded media: local folder, or a redirect to the Vercel Blob store
   app.use('/uploads', media.serve());
   app.use(express.static(path.join(config.root, 'public'), { maxAge: config.isProd ? '1h' : 0, index: false }));
 

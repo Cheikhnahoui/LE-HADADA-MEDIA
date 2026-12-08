@@ -7,7 +7,7 @@ const db = require('../db');
 const config = require('../config');
 const storage = require('./storage');
 
-// ---- storage backend: Cloudflare R2, or a local folder in development (src/lib/storage.js) ----
+// ---- storage backend: Vercel Blob, or a local folder in development (src/lib/storage.js) ----
 const blobHost = () => storage.origin();   // origin allowed by the CSP for images / videos
 const storeFile = (name, buffer, contentType) => storage.put(name, buffer, contentType);
 const removeFile = (name) => storage.remove(name);
