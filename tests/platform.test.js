@@ -186,8 +186,8 @@ test('cron endpoint needs its secret', async () => {
   assert.equal((await client().get('/api/cron')).status, 401);
 });
 
-// ---------------- Vercel Blob ----------------
-test('media: uploads are optimised and stored in Vercel Blob; /uploads redirects there; delete removes them', async () => {
+// ---------------- media storage ----------------
+test('media: uploads are optimised, stored in the database and served by the site; delete removes them', async () => {
   const boss = await loggedIn();
   const png = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#269d18' } }).png().toBuffer();
   const fd = new FormData();
@@ -198,17 +198,20 @@ test('media: uploads are optimised and stored in Vercel Blob; /uploads redirects
   assert.equal(out.ok, 1, r.text_);
   const m = out.items[0];
   assert.match(m.file, /\.webp$/);
-  for (const f of [m.file, m.medium, m.thumb]) assert.ok(t.blob.objects.has(`uploads/${f}`), `${f} stored in the Blob store`);
-  assert.equal(t.blob.objects.get(`uploads/${m.file}`).cacheMaxAge, '31536000');
-  const redirect = await client().get('/uploads/' + m.file);
-  assert.equal(redirect.status, 302);
-  assert.equal(redirect.headers.get('location'), `${t.blob.url}/public/uploads/${m.file}`);
-  assert.equal((await fetch(redirect.headers.get('location'))).headers.get('content-type'), 'image/webp');
+  for (const f of [m.file, m.medium, m.thumb]) for (const dir of ['media-files', 'uploads']) {
+    const f1 = await fetch(`${base}/${dir}/${f}`, { redirect: 'manual' });
+    assert.equal(f1.status, 200); assert.equal(f1.headers.get('content-type'), 'image/webp');
+    assert.match(f1.headers.get('cache-control'), /s-maxage=31536000/); assert.equal(f1.headers.get('set-cookie'), null);
+    assert.equal((await sharp(Buffer.from(await f1.arrayBuffer())).metadata()).format, 'webp');
+  }
+  assert.equal(t.blob.objects.size, 0, 'nothing is sent to Vercel Blob');
   // the uploaded image becomes the article cover automatically
   const cat = await firstCategory();
   await boss.p('/admin/articles', { title_ar: 'مقال بصورة', content_ar: '<p>نص</p>', enabled_ar: '1', type: 'news', category_id: String(cat.id), attach_image_id: String(m.id), intent: 'publish' });
   const a = await db.prepare('SELECT image_id, cover_kind FROM articles WHERE id = ?').get(await articleId('مقال بصورة'));
   assert.deepEqual([a.image_id, a.cover_kind], [m.id, 'image']);
+  const home = (await client().get('/ar')).text_;
+  assert.ok(home.includes(`/media-files/${m.thumb}`) && !home.includes('/uploads/'), 'pages use the new address');
   // rejects files that are not images / videos
   const bad = new FormData(); bad.append('files', new Blob(['<svg></svg>'], { type: 'image/svg+xml' }), 'x.svg');
   const rb = JSON.parse((await boss.req(`/admin/media/upload?json=1&_csrf=${encodeURIComponent(boss.csrf)}`, { method: 'POST', body: bad })).text_);
@@ -218,7 +221,23 @@ test('media: uploads are optimised and stored in Vercel Blob; /uploads redirects
   const m2 = JSON.parse((await boss.req(`/admin/media/upload?json=1&_csrf=${encodeURIComponent(boss.csrf)}`, { method: 'POST', body: fd2 })).text_).items[0];
   await boss.p(`/admin/media/${m2.id}/delete`, {});
   assert.equal(await db.prepare('SELECT id FROM media WHERE id = ?').get(m2.id), undefined);
-  assert.ok(!t.blob.objects.has(`uploads/${m2.file}`), 'file removed from the Blob store');
+  assert.equal(await db.prepare('SELECT name FROM media_files WHERE name = ?').get(m2.file), undefined);
+});
+
+test('media: an old Blob file shows the default cover while Blob is suspended, then is copied once', async () => {
+  await db.prepare("INSERT INTO media (kind, file, mime) VALUES ('image','old.webp','image/webp')").run();
+  const get = async (f, headers) => { const r = await fetch(`${base}/media-files/${f}`, { headers }); return { r, body: Buffer.from(await r.arrayBuffer()) }; };
+  const before = await get('old.webp');
+  assert.equal(before.r.status, 200); assert.equal(before.r.headers.get('content-type'), 'image/jpeg');
+  assert.equal(before.r.headers.get('cache-control'), 'public, max-age=300, s-maxage=3600');
+  t.blob.objects.set('uploads/old.webp', { body: Buffer.from('0123456789'), type: 'image/webp' });
+  t.blob.objects.set('uploads/invented.webp', { body: Buffer.from('x'), type: 'image/webp' });
+  assert.equal(String((await get('old.webp')).body), '0123456789');
+  t.blob.objects.clear();
+  assert.equal(String((await get('old.webp')).body), '0123456789', 'served from the database');
+  const part = await get('old.webp', { range: 'bytes=2-4' });
+  assert.equal(part.r.status, 206); assert.equal(String(part.body), '234');
+  assert.equal((await get('invented.webp')).r.status, 404, 'names the site does not know are refused');
 });
 
 // ---------------- comments ----------------
