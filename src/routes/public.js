@@ -11,7 +11,6 @@ const { esc, hmac, clientIp, isHttpUrl } = require('../lib/util');
 const { articlePath, categoryPath, authorPath, abs } = require('../lib/urls');
 const { stripTags } = require('../lib/sanitize');
 const { layout } = require('../views/public/layout');
-const { publicUrls } = require('../lib/media');
 const P = require('../views/public/pages');
 const { parseCookies } = require('../lib/auth');
 
@@ -82,7 +81,7 @@ router.use('/:lang', async (req, res, next) => {
   ctx.adFooter = req.method === 'GET' && !['/feed.xml', '/ticker.json'].includes(req.path) ? (await ads.pick('footer', { isBot: isBot(req) })) : null; // no impressions for POSTs / RSS
   req.ctx = ctx;
   res.cookie('lh_lang', lang, { maxAge: 365 * 864e5, sameSite: 'lax', secure: config.isProd, path: '/' });
-  res.page = (page, status = 200) => res.status(status).type('html').send(publicUrls(layout(ctx, page)));
+  res.page = (page, status = 200) => res.status(status).type('html').send(layout(ctx, page));
   next();
 }, L);
 

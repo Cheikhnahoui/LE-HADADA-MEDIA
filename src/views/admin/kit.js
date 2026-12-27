@@ -53,13 +53,13 @@ function shell(c, { title, active, body, back }) {
 <link rel="stylesheet" href="/css/site.css?v=1"><link rel="stylesheet" href="/css/admin.css?v=1">
 <style>:root{--red:${/^#[0-9a-f]{6}$/i.test(s.color_primary) ? s.color_primary : '#269d18'};--red2:${/^#[0-9a-f]{6}$/i.test(s.color_primary_dark) ? s.color_primary_dark : '#1b7010'}}</style></head>
 <body class="adm" data-csrf="${esc(c.csrf)}" data-lang="${lang}">
-<header class="ahd"><button class="menu-btn" type="button" data-asb aria-label="menu">☰</button><a class="logo" href="/admin"><img class="mk" src="${esc(s.logo.replace('/uploads/', '/media-files/'))}" alt="" width="36" height="36"><b>${esc(L(s.site_name_ar, s.site_name_fr))}</b></a>
+<header class="ahd"><button class="menu-btn" type="button" data-asb aria-label="menu">☰</button><a class="logo" href="/admin"><img class="mk" src="${esc(s.logo)}" alt="" width="36" height="36"><b>${esc(L(s.site_name_ar, s.site_name_fr))}</b></a>
 <span class="sp"></span>
 <a class="notif" href="/admin/notifications" aria-label="${esc(L('الإشعارات', 'Notifications'))}">🔔${unread ? `<i>${unread}</i>` : ''}</a>
 <a href="/admin/profile" class="me">${esc(lang === 'ar' ? user.name_ar || user.username : user.name_fr || user.username)}</a>
 <form method="post" action="/admin/logout" class="inline">${csrfField(c)}<button class="btn gh sm">${esc(L('خروج', 'Quitter'))}</button></form></header>
 <div class="alay"><aside id="asb">${nav}<a href="/${lang}" target="_blank" rel="noopener" class="site"><span class="ic">↗</span>${esc(L('عرض الموقع', 'Voir le site'))}</a></aside>
-<main class="amain"><h1 class="pt">${back ? `<a class="back" href="${esc(back)}">‹</a> ` : ''}${esc(title)}</h1>${flash}${body.replace(/src="\/uploads\//g, 'src="/media-files/')}</main></div>
+<main class="amain"><h1 class="pt">${back ? `<a class="back" href="${esc(back)}">‹</a> ` : ''}${esc(title)}</h1>${flash}${body}</main></div>
 <script src="/js/admin.js" defer></script></body></html>`;
 }
 
