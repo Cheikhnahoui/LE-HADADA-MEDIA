@@ -114,7 +114,7 @@
       var s = slot(name), im = $('img', s);
       if (item) {
         var src = item.thumb || (name === 'image' ? item.file : '');
-        if (src) { im.src = '/uploads/' + src; im.hidden = false; } else im.hidden = true;
+        if (src) { im.src = '/media-files/' + src; im.hidden = false; } else im.hidden = true;
         if (name === 'video') $('.mname', s).textContent = item.name || T('فيديو', 'Vidéo');
         s.hidden = false;
       } else s.hidden = true;
@@ -152,7 +152,7 @@
       grid.textContent = '';
       items.forEach(function (m) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'mi';
-        var img = document.createElement('img'); img.src = '/uploads/' + (m.thumb || m.file); img.alt = ''; img.loading = 'lazy';
+        var img = document.createElement('img'); img.src = '/media-files/' + (m.thumb || m.file); img.alt = ''; img.loading = 'lazy';
         var d = document.createElement('div'); d.textContent = m.original_name || m.file;
         b.appendChild(img); b.appendChild(d);
         b.addEventListener('click', function () { modal.classList.remove('on'); if (cb) cb(m); });
@@ -174,7 +174,7 @@
   $$('[data-pick]').forEach(function (box) {
     var input = $('input[type=hidden]', box), prev = $('img', box), clear = $('[data-clear]', box);
     $('[data-open]', box).addEventListener('click', function () {
-      openMedia(function (m) { input.value = m.id; prev.src = '/uploads/' + (m.thumb || m.file); prev.style.display = ''; }, box.getAttribute('data-pick'));
+      openMedia(function (m) { input.value = m.id; prev.src = '/media-files/' + (m.thumb || m.file); prev.style.display = ''; }, box.getAttribute('data-pick'));
     });
     if (clear) clear.addEventListener('click', function () { input.value = ''; prev.style.display = 'none'; });
   });

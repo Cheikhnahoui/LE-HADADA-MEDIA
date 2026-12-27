@@ -35,7 +35,6 @@ function createApp() {
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
 
-  const blobHost = media.blobHost();
   app.use(helmet({
     contentSecurityPolicy: {
       useDefaults: false,
@@ -44,8 +43,8 @@ function createApp() {
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ['https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'https://i.ytimg.com', ...(blobHost ? [blobHost] : [])],
-        mediaSrc: ["'self'", 'blob:', ...(blobHost ? [blobHost] : [])],   // blob: lets the admin form read a chosen video to make its thumbnail
+        imgSrc: ["'self'", 'data:', 'https://i.ytimg.com'],
+        mediaSrc: ["'self'", 'blob:'],   // blob: lets the admin form read a chosen video to make its thumbnail
         frameSrc: ['https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com'],
         connectSrc: ["'self'"],
         formAction: ["'self'"],
@@ -71,8 +70,8 @@ function createApp() {
   });
 
   app.get('/healthz', async (req, res) => { await db.prepare('SELECT 1 AS ok').get(); res.json({ ok: true }); });
-  // uploaded media: local folder, or a redirect to the Vercel Blob store
-  app.use('/uploads', media.serve());
+  // uploaded media: local folder, or the database on Vercel
+  app.use(['/media-files', '/uploads'], media.serve(ready));
   app.use(express.static(path.join(config.root, 'public'), { maxAge: config.isProd ? '1h' : 0, index: false }));
 
   // database ready + fresh settings for every dynamic request

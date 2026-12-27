@@ -7,11 +7,10 @@ const db = require('../db');
 const config = require('../config');
 const storage = require('./storage');
 
-// ---- storage backend: Vercel Blob, or a local folder in development (src/lib/storage.js) ----
-const blobHost = () => storage.origin();   // origin allowed by the CSP for images / videos
+// ---- storage backend: the database on Vercel, or a local folder in development (src/lib/storage.js) ----
 const storeFile = (name, buffer, contentType) => storage.put(name, buffer, contentType);
 const removeFile = (name) => storage.remove(name);
-const serve = () => storage.serve();
+const { serve, publicUrls } = storage;
 
 // detect real type from magic bytes (never trust client mime / extension)
 function sniff(buf) {
@@ -85,4 +84,4 @@ async function attachPoster(videoId, posterRow) {
 
 const url = (m, size = 'file') => (m ? '/uploads/' + (m[size] || m.file) : null);
 
-module.exports = { attachPoster, deleteVideoPoster, saveUpload, deleteMediaFiles, url, sniff, serve, blobHost, storeFile };
+module.exports = { attachPoster, deleteVideoPoster, saveUpload, deleteMediaFiles, url, sniff, serve, publicUrls, storeFile };
